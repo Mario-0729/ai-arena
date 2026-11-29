@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-30 02:41:40",
+  "at": "2026-11-30 02:42:07",
   "info": {
     "status": "allowed",
     "resetsAt": 1795993200,
@@ -9,7 +9,7 @@
     "isUsingOverage": false,
     "unifiedWindows": {
       "five_hour": {
-        "utilization": 0.79,
+        "utilization": 0.8,
         "resetsAt": 1795993200,
         "status": "allowed"
       },
