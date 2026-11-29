@@ -1,0 +1,23 @@
+{
+  "at": "2026-11-30 02:17:15",
+  "info": {
+    "status": "allowed",
+    "resetsAt": 1795993200,
+    "rateLimitType": "five_hour",
+    "overageStatus": "rejected",
+    "overageDisabledReason": "org_level_disabled",
+    "isUsingOverage": false,
+    "unifiedWindows": {
+      "five_hour": {
+        "utilization": 0.27,
+        "resetsAt": 1795993200,
+        "status": "allowed"
+      },
+      "seven_day": {
+        "utilization": 0.47,
+        "resetsAt": 1796259600,
+        "status": "allowed"
+      }
+    }
+  }
+}
