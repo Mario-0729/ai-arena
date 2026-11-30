@@ -587,6 +587,16 @@ function scoreboard(t) {
     $("b", { style: "color:var(--con)" }, t.con));
 }
 
+// 這場幾回合：新賽制看自由辯論來回數（設定的上限和實際打了幾來回），舊格式看回合數
+function roundsLabel(d) {
+  if (d.legacy) return `${d.legacy} 回合`;
+  const free = d.free || 0;
+  const max = d.max;
+  if (max === 0) return `無限・${free} 來回`;
+  if (max) return free < max ? `${free}／${max} 來回` : `${max} 來回`;
+  return free ? `${free} 來回` : "";
+}
+
 // 賽程進度條：立 質 駁 自 結 判
 const STEPS = ["立論", "質詢", "駁論", "自由辯論", "結辯", "判決"];
 function stepIndex(cur) {
@@ -760,6 +770,7 @@ function listView() {
         (d.votes || []).length ? $("span", { class: "vd" }, d.votes.map((v) => $("i", { style: "--c:" + color(v.pick) }))) : null,
         t ? $("span", { class: "mb" }, $("i", { style: `width:${(t.pro / sum) * 100}%;background:var(--pro)` }),
           $("i", { style: `width:${(t.con / sum) * 100}%;background:var(--con)` })) : null,
+        roundsLabel(d) ? $("span", { class: "rm" }, roundsLabel(d)) : null,
         d.rematch ? $("span", { class: "rm" }, "再戰") : null,
         $("span", { class: "dt" }, d.time.slice(5, 10).replace("-", "/"))));
   });
@@ -852,7 +863,7 @@ function detailView(id) {
   const status = isCur ? cur.status : d.status;
   const who = [...new Set(d.rounds.flatMap((r) => r.msgs.map((m) => m.who)))];
   const head = $("div", { class: "card" },
-    $("div", { class: "meta" }, d.time),
+    $("div", { class: "meta" }, d.time, roundsLabel(d) ? "・" + roundsLabel(d) : null),
     $("div", { class: "topic" }, d.title),
     $("div", { class: "roster" }, who.map((n) => $("span", { class: "tag", style: "--c:" + color(n) }, n)),
       status !== "ended" ? statusPill(status) : null),

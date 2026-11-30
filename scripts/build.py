@@ -116,6 +116,9 @@ def parse(path: pathlib.Path) -> dict:
     item = {"id": stem, "time": time, "title": title or "（未命名）", "rounds": rounds,
             "verdict": verdict, "winner": winner, "quotes": quotes,
             "votes": votes, "split": f"{sp[1]}：{sp[2]}" if sp else "", "breakdown": breakdown, "best": best,
+            # 回合數：新賽制算自由辯論打了幾來回；舊格式算有幾個「第 N 回合」
+            "free": sum(1 for r in rounds if r["name"] == "自由辯論" for m in r["msgs"] if m.get("who") == "反方"),
+            "legacy": sum(1 for r in rounds if r["name"].startswith("第 ")),
             "totals": {"pro": sum(x["pro"] for x in scores), "con": sum(x["con"] for x in scores),
                        "n": len(scores)} if scores else None}
     if not rounds:
