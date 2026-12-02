@@ -17,7 +17,7 @@ Mario 的個人測試專案。Mario 在網頁上出辯題、按開始，GitHub A
 | `.github/workflows/arena.yml` | 只由網頁（或手動 Run workflow，要填場次 id）觸發，輸入 `id`。每次只做一步：正方或反方講一段、或結算 → 只 commit 這場自己的檔案 → 觸發「部署網頁」→ 還要繼續就帶同一個 id 再觸發自己。concurrency 用 `arena-<id>` 分開，所以各場平行、同一場依序。執行名稱是「擂台 <id>」，網頁靠它對應每場的執行狀態 |
 | `.github/workflows/deploy.yml` | `build` 工作：跑 build.py、commit `site/data.json` 和 README（只有這裡寫這兩個檔），上傳；`deploy` 工作：部署到 GitHub Pages。兩個工作各自排隊、排隊中的被新的取代。辯論每步、改了 `site/index.html` 或 `scripts/` 推上 main、或手動都會跑 |
 | `controls/<id>.json` | **只由網頁寫入**，一場一個：`{"id","topic","cmd":"run/pause/end/stop","max","rematch"?}`（stop＝放棄：不再打、不判決，顯示「中斷」）。`max` 為 0 代表無限。id 是台北時間 `YYYY-MM-DD_HHMMSS`，一次開多題時加 `-1`、`-2`… |
-| `quota/<id>.json` | 每場各存 Claude Code（`--output-format stream-json`）回報的 `rate_limit_event.rate_limit_info`（狀態、5 小時／7 天用量比例、重置時間）。build.py 取 `at` 最新的一份 |
+| `quota/<id>.json` | 每場各存 Claude Code（`--output-format stream-json`）回報的 `rate_limit_event.rate_limit_info`（狀態、5 小時／7 天用量比例、重置時間），以及這場累計的 `tokens`（calls、input、output、cache_read、cache_write，從 result 事件的 usage 加總，用來檢查省 token 有沒有效）。build.py 取 `at` 最新的一份給額度量表 |
 | `prompt.md` | 正方、反方、評審的規則（字數、重點標記、打分標準、判決格式）。2026-11-27 Mario 嫌太長，字數砍半：立論／駁論／結辯 120 字、質詢／自由辯論 60 字、判決理由一到兩句。改風格主要改這裡；賽制順序在 step.py |
 | `scripts/step.py` | 賽制狀態機。讀 `controls/<id>.json` 和戰況檔決定下一步：`plan <id>` 印出 speech/score/verdict/close/none，`run <id>` 執行（會呼叫 claude）。階段標題、名字、打分標題都由程式寫，Claude 只寫內容；打分由程式解析「正方：8／反方：7／講評：…」。發言時給立論全文加最近 10 段；打分只給該階段；判決給全文（太長截中間）並附打分加總。無限模式自由辯論 200 來回自動進結辯當保險 |
 | `debates/<id>.md` | 每場戰況。第一行 `# 辯題`；`## 立論` 等階段標題；發言 `**正方｜立論**：內容`（重點句用 `**…**`）；打分 `### 評審打分：正方 24｜反方 22`（三位加總）下面三行 `- 評審甲（重邏輯）：正方 8｜反方 7｜講評`（舊場次是單一評審：標題下一段講評）；最後 `## 評審判決`：三行「評審甲：正方」投票、「勝者：正方（2：1）」「理由：…」「評分細項：」加 `- 正方：論點 8｜反駁 7｜表達 8`、「最佳發言：反方（自由辯論）：「原句」」、「關鍵發言：」加 `- 正方（駁論）：「原句」`。2026-11-26 早期的場次是舊格式（`## 第 N 回合`、`**正方**：`、`## 主持人結算`），build.py 兩種都吃 |
@@ -57,6 +57,11 @@ Mario 的個人測試專案。Mario 在網頁上出辯題、按開始，GitHub A
 - 網址公開，誰都看得到；但沒有 GitHub 權杖按不了控制按鈕。
 - 部署偶爾出現「No artifacts named "github-pages"」：剛上傳完就部署，GitHub 還沒登記好。所以 deploy.yml 把上傳、部署分成兩個工作，部署失敗會等 20 秒重試一次。網頁只是慢一點更新，辯論本身不受影響。
 - 曾考慮 Cloudflare Pages（免費、repo 可維持私人），Mario 選了改公開走 GitHub Pages。之後想改回私人，就得換回 Cloudflare 或付費 GitHub Pro。
+
+## 省 token（2026-12-02）
+Mario 覺得太耗 token。原因：每次 `claude -p` 除了辯論內容，還會送 Claude Code 預設的長系統提示、所有內建工具的說明（上萬 token）、在 repo 裡執行時自動讀進的 CLAUDE.md（這份交接文件，約 5 千 token），再加上預設的思考量。一場 3 來回要呼叫 22 次，大部分 token 花在這些跟辯論無關的東西上。
+改法（`scripts/step.py` 的 `run_claude`）：`--tools ""`、`--system-prompt` 換成 `prompt.md`、在空的暫存資料夾執行（不讀 CLAUDE.md）、`--strict-mcp-config`、`--no-session-persistence`、`--effort low`、`--model sonnet`（環境變數 `ARENA_MODEL`、`ARENA_EFFORT` 可改）。`--bare` 不能用，因為它不讀 OAuth 金鑰。指定模型或 effort 失敗時會不帶這兩個參數重試一次；額度用完的錯誤不重試。
+自由辯論來回數是第二大因素：20 來回約 59 次呼叫，是 3 來回的近 3 倍。
 
 ## 限制與成本
 - GitHub Actions：Public repo 使用標準 runner 不計分鐘數。免費方案同時最多 20 個工作，超過的會排隊；deploy 的兩個工作也占名額，所以 20 場全開時網頁更新會慢一點。

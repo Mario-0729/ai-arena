@@ -27,6 +27,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONTROLS = ROOT / "controls"
@@ -250,27 +251,47 @@ def totals(text):
 
 # ---------- 呼叫 Claude ----------
 
-def save_quota(c, info):
-    """把 Claude 回報的額度狀態存在這一場自己的檔案，網頁取最新的一份顯示。"""
-    if not info:
+def save_quota(c, info, usage=None):
+    """存 Claude 回報的額度狀態（網頁取最新一份顯示），並累計這場用了多少 token。"""
+    QUOTAS.mkdir(exist_ok=True)
+    path = QUOTAS / f"{c['id']}.json"
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        old = {}
+    tok = old.get("tokens") or {"calls": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+    if isinstance(usage, dict):
+        tok["calls"] += 1
+        tok["input"] += int(usage.get("input_tokens") or 0)
+        tok["output"] += int(usage.get("output_tokens") or 0)
+        tok["cache_read"] += int(usage.get("cache_read_input_tokens") or 0)
+        tok["cache_write"] += int(usage.get("cache_creation_input_tokens") or 0)
+    if not info and not old.get("info") and not isinstance(usage, dict):
         return
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
-    QUOTAS.mkdir(exist_ok=True)
-    (QUOTAS / f"{c['id']}.json").write_text(
-        json.dumps({"at": now.strftime("%Y-%m-%d %H:%M:%S"), "info": info}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8")
+    data = {"at": now.strftime("%Y-%m-%d %H:%M:%S") if info else old.get("at", ""),
+            "info": info or old.get("info"), "tokens": tok}
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def ask_claude(c, context, task):
-    prompt = (
-        f"{PROMPT.read_text(encoding='utf-8').strip()}\n\n---\n\n"
-        f"辯題：{c['topic']}\n"
-        f"自由辯論來回數：{c['max'] or '無限（站長按結束才停）'}\n\n"
-        f"目前戰況：\n\n{context or '（還沒開始）'}\n\n---\n\n{task}"
-    )
-    cmd = os.environ.get("CLAUDE_BIN", "claude")
-    r = subprocess.run([cmd, "-p", prompt, "--output-format", "stream-json", "--verbose"],
-                       capture_output=True, text=True, timeout=300)
+# 省 token 的呼叫方式（2026-12 起）：
+# - --tools ""：不送 Claude Code 內建工具的說明（原本每次上萬 token）
+# - --system-prompt：用 prompt.md 取代 Claude Code 預設的長系統提示
+# - 在空資料夾執行：不會自動讀 repo 的 CLAUDE.md（交接文件，約 5 千 token）
+# - --strict-mcp-config、--no-session-persistence：不載入 MCP、不存對話
+# - --effort low：短發言不需要長時間思考
+# - --model：預設 sonnet，可用環境變數 ARENA_MODEL 改
+MODEL = os.environ.get("ARENA_MODEL", "sonnet")
+EFFORT = os.environ.get("ARENA_EFFORT", "low")
+
+
+def run_claude(system, user, lean=True):
+    cmd = [os.environ.get("CLAUDE_BIN", "claude"), "-p", user, "--output-format", "stream-json", "--verbose",
+           "--tools", "", "--system-prompt", system, "--strict-mcp-config", "--no-session-persistence"]
+    if lean:
+        cmd += ["--effort", EFFORT, "--model", MODEL]
+    with tempfile.TemporaryDirectory() as empty:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=empty)
     result, info = None, None
     for line in r.stdout.splitlines():
         try:
@@ -281,9 +302,22 @@ def ask_claude(c, context, task):
             info = ev["rate_limit_info"]
         elif ev.get("type") == "result":
             result = ev
-    save_quota(c, info)
+    return r, result, info
+
+
+def ask_claude(c, context, task):
+    system = PROMPT.read_text(encoding="utf-8").strip()
+    user = (f"辯題：{c['topic']}\n"
+            f"自由辯論來回數：{c['max'] or '無限（站長按結束才停）'}\n\n"
+            f"目前戰況：\n\n{context or '（還沒開始）'}\n\n---\n\n{task}")
+    r, result, info = run_claude(system, user)
+    bad = lambda res: r.returncode != 0 or not res or res.get("is_error") or not str(res.get("result") or "").strip()
+    if bad(result) and "limit" not in str((result or {}).get("result", "")).lower():
+        # 萬一指定的模型或 effort 不被接受，退回不指定再試一次
+        r, result, info = run_claude(system, user, lean=False)
+    save_quota(c, info, (result or {}).get("usage"))
     out = (result or {}).get("result")
-    if r.returncode != 0 or not result or result.get("is_error") or not isinstance(out, str) or not out.strip():
+    if bad(result):
         print("Claude 回報錯誤：", file=sys.stderr)
         detail = {k: (result or {}).get(k) for k in ("subtype", "result", "errors")}
         print(json.dumps(detail, ensure_ascii=False)[:2000] if result else r.stderr[-2000:], file=sys.stderr)
