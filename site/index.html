@@ -164,6 +164,12 @@ h2.sec{font-size:13px;color:var(--muted);margin:22px 4px 10px;font-weight:700}
 .rnd{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;color:var(--muted);white-space:nowrap}
 .rb{flex:1;min-width:0;min-height:38px;padding:0 4px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap}
 .rb.on{border-color:var(--accent);color:var(--accent)}
+.tok{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.item .m .tok{margin-left:0}
+.tokd{display:inline}
+.tokd summary{display:inline;cursor:pointer;list-style:none}
+.tokd summary::-webkit-details-marker{display:none}
+.tokd[open] div{font-size:12px;margin-top:4px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:24px}
 </style>
 </head>
@@ -305,6 +311,19 @@ function taipeiStamp() {
 let DATA = [];      // 各場次
 let LIVE = [];      // 還沒結束的場次（data.json 的 live）
 let QUOTA = null;   // Claude 最近一次回報的額度
+let USAGE = null;   // token 用量：{ today, todayCalls, all }
+
+// 12345 → 12.3k；1234567 → 1.23M
+function fmtTok(n) {
+  n = Number(n) || 0;
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k";
+  return String(n);
+}
+function tokChip(t) {
+  if (!t || !t.calls) return null;
+  return $("span", { class: "tok", title: "這場用了多少 token" }, fmtTok(t.total), " tok");
+}
 let PENDING = {};   // 剛按的按鈕，GitHub 資料還沒跟上前先照這個顯示：id → { ctrl, at }
 let RUNS = {};      // 每一場最近一次執行（有權杖才讀得到）：id → run
 let NOTE = null;    // { text, kind }
@@ -679,6 +698,7 @@ function renderQuota() {
     $("b", {}, "Claude 額度"),
     rows.length ? rows.map((r) => $("div", {}, `${r.name}：${r.pct == null ? "–" : "已用 " + r.pct + "%"}${r.reset ? "，" + r.reset : ""}`))
       : $("div", {}, "還沒有資料，下一次發言後才會出現。"),
+    USAGE && USAGE.todayCalls ? $("div", {}, `今天辯論用了 ${fmtTok(USAGE.today)} tokens（${USAGE.todayCalls} 次呼叫）`) : null,
     QUOTA ? $("div", { class: "qsub" }, "更新於 " + QUOTA.at + "。跟你平常用 Claude 共用。") : null) : null;
   if (detail) detail.addEventListener("click", (e) => e.stopPropagation());
   box.replaceChildren($("button", { class: "qbtn", "aria-label": "Claude 額度", onclick: (e) => { e.stopPropagation(); QUOTA_OPEN = !QUOTA_OPEN; renderQuota(); } }, mini), ...(detail ? [detail] : []));
@@ -718,7 +738,8 @@ function activeCard(cur) {
         : cur.status === "paused" ? statusPill("paused")
         : queued ? $("span", { class: "pill" }, "排隊中")
         : whoChip(cur),
-      stuck && RUN && RUN.html_url ? $("a", { class: "link", href: RUN.html_url, target: "_blank", rel: "noopener" }, "看原因") : null),
+      stuck && RUN && RUN.html_url ? $("a", { class: "link", href: RUN.html_url, target: "_blank", rel: "noopener" }, "看原因") : null,
+      tokChip(cur.tokens || (cur.debate && cur.debate.tokens))),
     controlButtons(cur));
 }
 
@@ -771,6 +792,7 @@ function listView() {
         t ? $("span", { class: "mb" }, $("i", { style: `width:${(t.pro / sum) * 100}%;background:var(--pro)` }),
           $("i", { style: `width:${(t.con / sum) * 100}%;background:var(--con)` })) : null,
         roundsLabel(d) ? $("span", { class: "rm" }, roundsLabel(d)) : null,
+        tokChip(d.tokens),
         d.rematch ? $("span", { class: "rm" }, "再戰") : null,
         $("span", { class: "dt" }, d.time.slice(5, 10).replace("-", "/"))));
   });
@@ -863,7 +885,10 @@ function detailView(id) {
   const status = isCur ? cur.status : d.status;
   const who = [...new Set(d.rounds.flatMap((r) => r.msgs.map((m) => m.who)))];
   const head = $("div", { class: "card" },
-    $("div", { class: "meta" }, d.time, roundsLabel(d) ? "・" + roundsLabel(d) : null),
+    $("div", { class: "meta" }, d.time, roundsLabel(d) ? "・" + roundsLabel(d) : null,
+      d.tokens ? $("details", { class: "tokd" }, $("summary", {}, `・${fmtTok(d.tokens.total)} tokens`),
+        $("div", {}, `呼叫 ${d.tokens.calls} 次，平均每次 ${fmtTok(d.tokens.total / d.tokens.calls)}`),
+        $("div", {}, `輸入 ${fmtTok(d.tokens.input)}・快取讀取 ${fmtTok(d.tokens.cache_read)}・快取寫入 ${fmtTok(d.tokens.cache_write)}・輸出 ${fmtTok(d.tokens.output)}`)) : null),
     $("div", { class: "topic" }, d.title),
     $("div", { class: "roster" }, who.map((n) => $("span", { class: "tag", style: "--c:" + color(n) }, n)),
       status !== "ended" ? statusPill(status) : null),
@@ -955,6 +980,7 @@ async function load(force = true) {
     DATA = json.debates || [];
     LIVE = Array.isArray(json.live) ? json.live : json.live ? [json.live] : [];
     QUOTA = json.quota || null;
+    USAGE = json.usage || null;
   }
   render(force);
 }
@@ -968,7 +994,7 @@ function schedulePoll(delay = POLL_MS) {
   }
 }
 
-addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { QUOTA_OPEN = false; render(); scrollTo(0, 0); });
 // 點量表以外的地方就收起明細
 document.addEventListener("click", () => { if (QUOTA_OPEN) { QUOTA_OPEN = false; renderQuota(); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(false).then(() => schedulePoll()); });

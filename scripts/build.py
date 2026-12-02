@@ -145,6 +145,21 @@ def live_status(c):
             "status": status, "next": nxt}
 
 
+def load_tokens():
+    """每場累計用了多少 token（2026-12-02 之後的場次才有）。"""
+    out = {}
+    for f in QUOTAS.glob("*.json"):
+        try:
+            t = json.loads(f.read_text(encoding="utf-8")).get("tokens")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(t, dict) and t.get("calls"):
+            t = dict(t)
+            t["total"] = sum(int(t.get(k) or 0) for k in ("input", "output", "cache_read", "cache_write"))
+            out[f.stem] = t
+    return out
+
+
 def load_quota():
     """每場各自存一份，取最新回報的那份。"""
     best = None
@@ -189,7 +204,20 @@ def main():
         else:
             d["status"] = "ended" if d["verdict"] else "stopped"
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    data = {"live": live, "quota": load_quota(), "debates": items}
+    tokens = load_tokens()
+    for d in items:
+        if d["id"] in tokens:
+            d["tokens"] = tokens[d["id"]]
+    for l in live:
+        if l["id"] in tokens:
+            l["tokens"] = tokens[l["id"]]
+    # 今天（台北時間）所有場次加總
+    import datetime
+    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime("%Y-%m-%d")
+    day = [t for k, t in tokens.items() if k.startswith(today)]
+    usage = {"today": sum(t["total"] for t in day), "todayCalls": sum(t["calls"] for t in day),
+             "all": sum(t["total"] for t in tokens.values())}
+    data = {"live": live, "quota": load_quota(), "usage": usage, "debates": items}
     OUT.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     write_readme(items)
     print(f"寫入 {OUT}，共 {len(items)} 場")
