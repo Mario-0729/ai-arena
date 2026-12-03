@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-04 03:28:29",
+  "at": "2026-12-04 03:28:54",
   "info": {
     "status": "allowed",
     "resetsAt": 1796341200,
@@ -14,17 +14,17 @@
         "status": "allowed"
       },
       "seven_day": {
-        "utilization": 0.13,
+        "utilization": 0.14,
         "resetsAt": 1796864400,
         "status": "allowed"
       }
     }
   },
   "tokens": {
-    "calls": 52,
-    "input": 104,
-    "output": 6482,
-    "cache_read": 59228,
-    "cache_write": 105050
+    "calls": 53,
+    "input": 106,
+    "output": 6597,
+    "cache_read": 60367,
+    "cache_write": 107226
   }
 }
