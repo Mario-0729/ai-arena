@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-04 03:22:11",
+  "at": "2026-12-04 03:22:43",
   "info": {
     "status": "allowed",
     "resetsAt": 1796341200,
@@ -9,7 +9,7 @@
     "isUsingOverage": false,
     "unifiedWindows": {
       "five_hour": {
-        "utilization": 0.08,
+        "utilization": 0.09,
         "resetsAt": 1796341200,
         "status": "allowed"
       },
@@ -21,10 +21,10 @@
     }
   },
   "tokens": {
-    "calls": 38,
-    "input": 76,
-    "output": 4983,
-    "cache_read": 43282,
-    "cache_write": 75073
+    "calls": 39,
+    "input": 78,
+    "output": 5095,
+    "cache_read": 44421,
+    "cache_write": 77256
   }
 }
