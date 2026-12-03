@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-03 14:45:18",
+  "at": "2026-12-03 14:45:41",
   "info": {
     "status": "allowed",
     "resetsAt": 1796298000,
@@ -21,10 +21,10 @@
     }
   },
   "tokens": {
-    "calls": 1,
-    "input": 2,
-    "output": 857,
-    "cache_read": 0,
-    "cache_write": 1594
+    "calls": 2,
+    "input": 4,
+    "output": 1071,
+    "cache_read": 1139,
+    "cache_write": 2225
   }
 }
