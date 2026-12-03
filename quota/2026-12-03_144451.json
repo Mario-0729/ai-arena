@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-03 14:45:18",
+  "info": {
+    "status": "allowed",
+    "resetsAt": 1796298000,
+    "rateLimitType": "five_hour",
+    "overageStatus": "rejected",
+    "overageDisabledReason": "org_level_disabled",
+    "isUsingOverage": false,
+    "unifiedWindows": {
+      "five_hour": {
+        "utilization": 0,
+        "resetsAt": 1796298000,
+        "status": "allowed"
+      },
+      "seven_day": {
+        "utilization": 0.01,
+        "resetsAt": 1796864400,
+        "status": "allowed"
+      }
+    }
+  },
+  "tokens": {
+    "calls": 1,
+    "input": 2,
+    "output": 857,
+    "cache_read": 0,
+    "cache_write": 1594
+  }
+}
